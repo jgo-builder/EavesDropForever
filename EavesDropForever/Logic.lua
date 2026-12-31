@@ -5,7 +5,7 @@ ns = ns or {}
 local Logic = {}
 ns.Logic = Logic
 
-Logic.VERSION = "1.7.1"
+Logic.VERSION = "1.8.0"
 Logic.DB_VERSION = 2
 Logic.LEARNED_CAP = 256
 
@@ -594,6 +594,11 @@ function Logic.DefaultProfile()
     columnWidths = { incoming = 0.34, outgoing = 0.33, events = 0.33 },
     eventColumn = {},
     debugLog = false,
+    columnWidthEdit = true,
+    layoutButton = true,
+    resizeReadout = true,
+    profileShare = true,
+    sharePositions = false,
     frames = {},
     rowSpacing = 0,
     iconSize = 16,
@@ -957,6 +962,34 @@ function Logic.MoveDivider(widths, order, divider, rel, minFrac)
   return widths
 end
 
+-- Set one column's share, keep every column at least minFrac, and renormalize.
+function Logic.SetColumnShare(widths, order, key, share, minFrac)
+  order = order or { "incoming", "outgoing", "events" }
+  minFrac = tonumber(minFrac) or 0.12
+  widths = Logic.NormalizeWidths(widths, order)
+  local n = #order
+  local maxShare = 1 - minFrac * (n - 1)
+  share = tonumber(share) or widths[key] or (1 / n)
+  if share < minFrac then share = minFrac end
+  if share > maxShare then share = maxShare end
+  local rest = 1 - share
+  local oldRest = 0
+  for i = 1, n do
+    if order[i] ~= key then oldRest = oldRest + widths[order[i]] end
+  end
+  if oldRest <= 0 then oldRest = 1 end
+  local out = {}
+  for i = 1, n do
+    local name = order[i]
+    if name == key then
+      out[name] = share
+    else
+      out[name] = rest * (widths[name] / oldRest)
+    end
+  end
+  return Logic.NormalizeWidths(out, order)
+end
+
 function Logic.DefaultColumn(kind)
   return DEFAULT_COLUMN[kind] or "events"
 end
@@ -1081,6 +1114,449 @@ function Logic.ResizeRows(height, rowHeight, spacing, chrome)
   if n < 5 then n = 5 end
   if n > 30 then n = 30 end
   return n
+end
+
+Logic.PROFILE_MAX = 100000
+Logic.PROFILE_DEPTH = 8
+
+local NUMBER_RANGE = {
+  rows = { 5, 30 }, rowHeight = { 14, 28 }, width = { 200, 780 },
+  scale = { 0.6, 1.6 }, alpha = { 0, 1 }, fontSize = { 9, 18 },
+  fadeTime = { 3, 40 }, minDamage = { 0, 500 }, minHeal = { 0, 500 },
+  minPower = { 0, 200 }, mergeWindow = { 0.4, 4 }, lowHealth = { 10, 60 },
+  lowMana = { 5, 50 }, historyCap = { 50, 800 }, rowSpacing = { 0, 8 },
+  iconSize = { 10, 28 }, periodRows = { 3, 12 }, periodIcon = { 10, 28 },
+  procIconSize = { 16, 48 }, periodOpacity = { 0.2, 1 }, deathSize = { 0.7, 1.4 },
+  deathOpacity = { 0.3, 1 }, nameLimit = { 4, 40 }, minimapAngle = { -360, 360 },
+  feedHeight = { 80, 640 },
+  soundCritKit = { 1, 20000 }, soundKillKit = { 1, 20000 }, soundInterruptKit = { 1, 20000 },
+  soundProcKit = { 1, 20000 }, soundLowHealthKit = { 1, 20000 }, soundCombatKit = { 1, 20000 },
+}
+
+local STRING_CHOICE = {
+  abbreviate = { short = true, comma = true, off = true },
+  nameShorten = { none = true, truncate = true, abbreviate = true },
+  tooltipAnchor = { right = true, left = true, above = true, below = true, cursor = true },
+  crowdLook = { feed = true, box = true },
+  feedLayout = { list = true, columns = true, three = true },
+  titleStrip = { show = true, hover = true, hide = true },
+  scrollMode = { linked = true, independent = true },
+  barTexture = { flat = true, shaded = true },
+  borderStyle = { line = true, soft = true },
+  othersHits = { hidden = true, grey = true },
+  theme = { graphite = true, ember = true, moonwell = true, frost = true, grove = true, dusk = true, brass = true },
+  outline = { [""] = true, OUTLINE = true, THICKOUTLINE = true },
+}
+
+local COLUMN_ID = { incoming = true, outgoing = true, events = true }
+local COLOR_KEY = {
+  incoming = true, miss = true, heal = true, spell = true, power = true, buff = true,
+  debuff = true, outgoing = true, outspell = true, outheal = true, death = true, misc = true,
+  xp = true, rep = true, honor = true, skill = true,
+}
+local STYLE_ID = {
+  feed = true, period = true, swing = true, tracker = true, ccwarn = true, loc = true,
+  history = true, review = true, replay = true, records = true, death = true, farm = true,
+  share = true, segments = true, options = true,
+}
+
+local function finite(n)
+  return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
+end
+
+local function exportCopy(value, depth)
+  if Logic.IsSecret(value) then return nil, true end
+  local kind = type(value)
+  if kind == "number" then
+    if not finite(value) then return nil, true end
+    return value
+  end
+  if kind == "boolean" or kind == "string" then return value end
+  if kind ~= "table" or depth > Logic.PROFILE_DEPTH then return nil, true end
+  local out = {}
+  for k, v in pairs(value) do
+    local keyKind = type(k)
+    if not Logic.IsSecret(k) and (keyKind == "string" or keyKind == "number") then
+      local copied, skip = exportCopy(v, depth + 1)
+      if not skip then out[k] = copied end
+    end
+  end
+  return out
+end
+
+local function encodeString(value)
+  local out = { '"' }
+  for i = 1, #value do
+    local byte = value:byte(i)
+    local ch = value:sub(i, i)
+    if ch == "\\" then
+      out[#out + 1] = "\\\\"
+    elseif ch == '"' then
+      out[#out + 1] = "\\\""
+    elseif ch == "\n" then
+      out[#out + 1] = "\\n"
+    elseif ch == "\r" then
+      out[#out + 1] = "\\r"
+    elseif ch == "\t" then
+      out[#out + 1] = "\\t"
+    elseif byte < 32 or byte == 127 then
+      out[#out + 1] = string.format("\\%03d", byte)
+    else
+      out[#out + 1] = ch
+    end
+  end
+  out[#out + 1] = '"'
+  return table.concat(out)
+end
+
+local function encodeValue(value)
+  local kind = type(value)
+  if kind == "boolean" then return value and "true" or "false" end
+  if kind == "number" then return string.format("%.6g", value) end
+  if kind == "string" then return encodeString(value) end
+  if kind ~= "table" then return "nil" end
+  local parts, keys = {}, {}
+  for k in pairs(value) do keys[#keys + 1] = k end
+  table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+  for i = 1, #keys do
+    local k = keys[i]
+    parts[#parts + 1] = "[" .. encodeValue(k) .. "]=" .. encodeValue(value[k])
+  end
+  return "{" .. table.concat(parts, ",") .. "}"
+end
+
+local function checksum(text)
+  local sum = 0
+  for i = 1, #text do sum = (sum + text:byte(i) * i) % 1000003 end
+  return sum
+end
+
+function Logic.ExportProfile(profile, includePositions)
+  if type(profile) ~= "table" then return nil, "No profile to export." end
+  local copy = exportCopy(profile, 1)
+  if type(copy) ~= "table" then return nil, "No profile to export." end
+  copy.history, copy.segments, copy.learned, copy.debugLog = nil, nil, nil, nil
+  if not includePositions then
+    copy.periodPos = nil
+    copy.minimapAngle = nil
+    if type(copy.frames) == "table" then
+      for _, frame in pairs(copy.frames) do
+        if type(frame) == "table" then
+          frame.point, frame.rel, frame.x, frame.y = nil, nil, nil, nil
+        end
+      end
+    end
+  end
+  local payload = encodeValue(copy)
+  return "EDF180|" .. (includePositions and "1" or "0") .. "|" .. tostring(checksum(payload)) .. "|" .. payload
+end
+
+local ESCAPE = { n = "\n", r = "\r", t = "\t", ["\\"] = "\\", ['"'] = '"', ["'"] = "'" }
+
+local function parseString(text, i)
+  local out = {}
+  i = i + 1
+  while i <= #text do
+    local ch = text:sub(i, i)
+    if ch == '"' then return table.concat(out), i + 1 end
+    if ch == "\\" then
+      local digits = text:match("^%d%d?%d?", i + 1)
+      if digits then
+        local code = tonumber(digits)
+        if not code or code > 255 then return nil, i, "bad string" end
+        out[#out + 1] = string.char(code)
+        i = i + 1 + #digits
+      else
+        local mapped = ESCAPE[text:sub(i + 1, i + 1)]
+        if not mapped then return nil, i, "bad string" end
+        out[#out + 1] = mapped
+        i = i + 2
+      end
+    else
+      if ch:byte() < 32 then return nil, i, "bad string" end
+      out[#out + 1] = ch
+      i = i + 1
+    end
+  end
+  return nil, i, "unterminated string"
+end
+
+local parseValue
+
+local function parseTable(text, i, depth)
+  if depth > Logic.PROFILE_DEPTH then return nil, i, "too deep" end
+  local out = {}
+  i = i + 1
+  if text:sub(i, i) == "}" then return out, i + 1 end
+  while i <= #text do
+    if text:sub(i, i) ~= "[" then return nil, i, "bad table" end
+    local key, nextI, err = parseValue(text, i + 1, depth)
+    if err then return nil, nextI, err end
+    if type(key) ~= "string" and type(key) ~= "number" then return nil, nextI, "bad key" end
+    i = nextI
+    if text:sub(i, i) ~= "]" or text:sub(i + 1, i + 1) ~= "=" then return nil, i, "bad table" end
+    local value
+    value, i, err = parseValue(text, i + 2, depth + 1)
+    if err then return nil, i, err end
+    out[key] = value
+    local sep = text:sub(i, i)
+    if sep == "}" then return out, i + 1 end
+    if sep ~= "," then return nil, i, "bad table" end
+    i = i + 1
+  end
+  return nil, i, "unterminated table"
+end
+
+parseValue = function(text, i, depth)
+  if text:sub(i, i + 3) == "true" then return true, i + 4 end
+  if text:sub(i, i + 4) == "false" then return false, i + 5 end
+  if text:sub(i, i + 2) == "nil" then return nil, i + 3 end
+  if text:sub(i, i) == '"' then return parseString(text, i) end
+  if text:sub(i, i) == "{" then return parseTable(text, i, depth or 1) end
+  local num = text:match("^%-?%d+%.?%d*[eE][%+%-]?%d+", i) or text:match("^%-?%d+%.%d+", i) or text:match("^%-?%d+", i)
+  if num then
+    local value = tonumber(num)
+    if not finite(value) then return nil, i, "bad number" end
+    return value, i + #num
+  end
+  return nil, i, "bad value"
+end
+
+local function clampNumber(key, value)
+  local range = NUMBER_RANGE[key]
+  if not range then return value end
+  return Logic.Clamp(value, range[1], range[2])
+end
+
+local function badSetting()
+  return nil, "That profile string has a setting with the wrong type or range."
+end
+
+local function cleanFrames(frames)
+  if type(frames) ~= "table" then return badSetting() end
+  local out = {}
+  for id, frame in pairs(frames) do
+    if type(id) ~= "string" or type(frame) ~= "table" then return badSetting() end
+    local bounds = Logic.FRAME_BOUNDS[id]
+    if not bounds then return badSetting() end
+    local saved = {}
+    if frame.point ~= nil then
+      if type(frame.point) ~= "string" or type(frame.rel) ~= "string" then return badSetting() end
+      if not finite(frame.x) or not finite(frame.y) then return badSetting() end
+      saved.point, saved.rel = frame.point, frame.rel
+      saved.x = Logic.Clamp(frame.x, -4000, 4000)
+      saved.y = Logic.Clamp(frame.y, -4000, 4000)
+    end
+    if frame.w ~= nil or frame.h ~= nil then
+      if not finite(frame.w) or not finite(frame.h) then return badSetting() end
+      saved.w, saved.h = Logic.ClampSize(frame.w, frame.h, bounds)
+    end
+    out[id] = saved
+  end
+  return out
+end
+
+local function cleanColumnOrder(value)
+  if type(value) ~= "table" or #value ~= 3 then return badSetting() end
+  local seen, out = {}, {}
+  for i = 1, 3 do
+    local id = value[i]
+    if type(id) ~= "string" or not COLUMN_ID[id] or seen[id] then return badSetting() end
+    seen[id] = true
+    out[i] = id
+  end
+  for key in pairs(value) do
+    if key ~= 1 and key ~= 2 and key ~= 3 then return badSetting() end
+  end
+  return out
+end
+
+local function cleanColumnWidths(value)
+  if type(value) ~= "table" then return badSetting() end
+  local out = {}
+  for key, share in pairs(value) do
+    if not COLUMN_ID[key] or not finite(share) then return badSetting() end
+    out[key] = share
+  end
+  return Logic.NormalizeWidths(out, { "incoming", "outgoing", "events" })
+end
+
+local function cleanColour(value)
+  if type(value) ~= "table" then return nil end
+  local r, g, b = value[1], value[2], value[3]
+  if not finite(r) or not finite(g) or not finite(b) then return nil end
+  return { Logic.Clamp(r, 0, 1), Logic.Clamp(g, 0, 1), Logic.Clamp(b, 0, 1) }
+end
+
+local function cleanColourMap(value, keyOk)
+  if type(value) ~= "table" then return badSetting() end
+  local out = {}
+  for key, colour in pairs(value) do
+    if not keyOk(key) then return badSetting() end
+    local cleaned = cleanColour(colour)
+    if not cleaned then return badSetting() end
+    out[key] = cleaned
+  end
+  return out
+end
+
+local function cleanEventColumn(value)
+  if type(value) ~= "table" then return badSetting() end
+  local known = {}
+  for i = 1, #Logic.EVENT_TYPES do known[Logic.EVENT_TYPES[i]] = true end
+  local out = {}
+  for key, column in pairs(value) do
+    if not known[key] or not COLUMN_ID[column] then return badSetting() end
+    out[key] = column
+  end
+  return out
+end
+
+local function cleanFrameStyle(value)
+  if type(value) ~= "table" then return badSetting() end
+  local out = {}
+  for id, style in pairs(value) do
+    if not STYLE_ID[id] or type(style) ~= "table" then return badSetting() end
+    local saved = {}
+    for key, item in pairs(style) do
+      if key == "alpha" or key == "scale" then
+        if not finite(item) then return badSetting() end
+        saved[key] = key == "alpha" and Logic.Clamp(item, 0, 1) or Logic.Clamp(item, 0.6, 1.6)
+      elseif key == "theme" then
+        if not STRING_CHOICE.theme[item] then return badSetting() end
+        saved.theme = item
+      else
+        return badSetting()
+      end
+    end
+    out[id] = saved
+  end
+  return out
+end
+
+local function cleanPinned(value)
+  if type(value) ~= "table" then return badSetting() end
+  local defaults = Logic.DefaultProfile()
+  local out, seen = {}, {}
+  for i = 1, #value do
+    local key = value[i]
+    if type(key) ~= "string" or type(defaults[key]) ~= "boolean" or seen[key] then return badSetting() end
+    seen[key] = true
+    out[i] = key
+  end
+  return out
+end
+
+local function cleanCustomProcs(value)
+  if type(value) ~= "table" or #value > 12 then return badSetting() end
+  local out = {}
+  for i = 1, #value do
+    local id = value[i]
+    if not finite(id) or id < 1 or id ~= math.floor(id) then return badSetting() end
+    out[i] = id
+  end
+  return out
+end
+
+local function cleanProcTicks(value)
+  if type(value) ~= "table" then return badSetting() end
+  local out = {}
+  for key, on in pairs(value) do
+    local id = tonumber(key)
+    if not finite(id) or type(on) ~= "boolean" then return badSetting() end
+    out[key] = on
+  end
+  return out
+end
+
+local function cleanTable(key, value)
+  if key == "frames" then return cleanFrames(value) end
+  if key == "periodPos" then
+    if type(value) ~= "table" or type(value[1]) ~= "string" or type(value[2]) ~= "string" then return badSetting() end
+    if not finite(value[3]) or not finite(value[4]) then return badSetting() end
+    return { value[1], value[2], Logic.Clamp(value[3], -4000, 4000), Logic.Clamp(value[4], -4000, 4000) }
+  end
+  if key == "columnWidths" then return cleanColumnWidths(value) end
+  if key == "columnOrder" then return cleanColumnOrder(value) end
+  if key == "eventColumn" then return cleanEventColumn(value) end
+  if key == "frameStyle" then return cleanFrameStyle(value) end
+  if key == "pinned" then return cleanPinned(value) end
+  if key == "customProcs" then return cleanCustomProcs(value) end
+  if key == "procTicks" then return cleanProcTicks(value) end
+  if key == "colorOverrides" then
+    return cleanColourMap(value, function(name) return COLOR_KEY[name] == true end)
+  end
+  if key == "schoolOverrides" then
+    return cleanColourMap(value, function(name) return Logic.SCHOOL[tonumber(name)] ~= nil end)
+  end
+  return badSetting()
+end
+
+local SKIP_IMPORT = { history = true, segments = true, learned = true, debugLog = true }
+local EXTRA_IMPORT = { periodPos = true, feedHeight = true, customProcs = true, procTicks = true }
+
+local function cleanOne(key, value, defaults)
+  if SKIP_IMPORT[key] then return nil, nil, true end
+  if key == "feedHeight" then
+    if not finite(value) then return badSetting() end
+    return clampNumber(key, value)
+  end
+  if EXTRA_IMPORT[key] or type(defaults[key]) == "table" then
+    return cleanTable(key, value)
+  end
+  if defaults[key] == nil then
+    return nil, "That profile string has a setting this version does not know."
+  end
+  if type(defaults[key]) == "boolean" then
+    if type(value) ~= "boolean" then return badSetting() end
+    return value
+  end
+  if type(defaults[key]) == "number" then
+    if not finite(value) then return badSetting() end
+    return clampNumber(key, value)
+  end
+  if type(defaults[key]) == "string" then
+    if type(value) ~= "string" or #value > 4000 then return badSetting() end
+    local choices = STRING_CHOICE[key]
+    if choices and not choices[value] then return badSetting() end
+    return value
+  end
+  return badSetting()
+end
+
+function Logic.ValidateProfile(incoming)
+  if type(incoming) ~= "table" then return badSetting() end
+  local defaults = Logic.DefaultProfile()
+  local out = {}
+  for key, value in pairs(incoming) do
+    local cleaned, err, skip = cleanOne(key, value, defaults)
+    if err then return nil, err end
+    if not skip then out[key] = cleaned end
+  end
+  if out.width then
+    out.width = Logic.Clamp(out.width, Logic.FRAME_BOUNDS.feed.minW, Logic.FRAME_BOUNDS.feed.maxW)
+  end
+  return out
+end
+
+function Logic.ImportProfile(text)
+  if type(text) ~= "string" or text == "" then return nil, "Paste an exported profile string." end
+  if #text > Logic.PROFILE_MAX then return nil, "That profile string is too long." end
+  text = text:match("^%s*(.-)%s*$") or ""
+  local ver, posFlag, sum, payload = text:match("^(EDF%d+)|([01])|(%d+)|(.+)$")
+  if not ver then return nil, "That is not an EavesDrop profile string." end
+  if ver ~= "EDF180" then return nil, "That profile string is from an older or unknown version." end
+  if checksum(payload) ~= tonumber(sum) then return nil, "That profile string is damaged." end
+  local ok, value, nextI, err = pcall(parseValue, payload, 1, 1)
+  if not ok then return nil, "That profile string could not be read." end
+  if err or type(value) ~= "table" then return nil, err == "bad key" and "That profile string has a malformed key."
+    or (err == "too deep" and "That profile string is nested too deeply.")
+    or "That profile string could not be read." end
+  if nextI ~= #payload + 1 then return nil, "That profile string has trailing data." end
+  if value.rows == nil and value.width == nil then return nil, "That profile string has no settings." end
+  local clean, why = Logic.ValidateProfile(value)
+  if not clean then return nil, why end
+  return clean, posFlag == "1"
 end
 
 return Logic

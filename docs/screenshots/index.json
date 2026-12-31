@@ -1,5 +1,5 @@
 {
-  "version": "1.7.1",
+  "version": "1.8.0",
   "files": [
     "feed-graphite.png",
     "feed-ember.png",
@@ -26,6 +26,10 @@
     "grip.png",
     "unlocked.png",
     "locked.png",
-    "cctimer.png"
+    "cctimer.png",
+    "readout.png",
+    "layout.png",
+    "colwidth.png",
+    "profile.png"
   ]
 }

@@ -1,4 +1,4 @@
-# EavesDrop Forever 1.7.1
+# EavesDrop Forever 1.8.0
 
 The classic EavesDrop, resurrected for Forever, with new features.
 
@@ -241,6 +241,18 @@ The locked title strip, with the lock button and no resize grip.
 
 ![Crowd control timers](docs/screenshots/cctimer.png)
 Crowd control on you, with the remaining time and a filling bar.
+
+![Live resize readout](docs/screenshots/readout.png)
+The feed width and height while the resize grip is dragged.
+
+![Title-bar layout button](docs/screenshots/layout.png)
+The title-bar button that cycles one list, two columns, and three columns.
+
+![Column width controls](docs/screenshots/colwidth.png)
+Options controls for each column width.
+
+![Profile export and import](docs/screenshots/profile.png)
+The profile export box and the import box.
 
 ## Tests
 

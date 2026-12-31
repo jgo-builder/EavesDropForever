@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.8.0
+
+- Options can edit each column width. Click raises it by 1%, right-click lowers it, and a divider drag updates the same numbers. Each column stays at least 12% and the shares still add up to 100%.
+- A title-bar button cycles one list, two columns, and three columns. Its tooltip names the current layout.
+- While the resize grip is dragged, the feed shows its width and height. The readout hides when the drag ends.
+- Options can export the current profile as a copyable string and import a pasted string. A bad, damaged, or older string is rejected with a message. Positions are included only when that choice is on. History and secret values are never included.
+- Edit column widths, the layout button, the resize readout, and profile import and export each have their own switch.
+- The shipped credits match the public release wording. Repo-only research notes stay out of the addon zip.
+- Profile import checks every setting before it changes anything. A bad type is rejected, and sizes stay inside the frame limits. The profile string is read without running code. Import waits until combat ends. Imported positions move the windows. Export leaves out secret values, and the minimap position unless positions are included. The Profile import and export switch blocks both actions.
+- Periodic timer labels have space between them.
+- Profile export keeps newlines, tabs, quotes, and backslashes. Import checks nested settings, including column order, before it changes anything.
+
 ## 1.7.1
 
 - Options stays open and updates Width, Height, Rows, Scale, Background alpha, Lock frame, layout, and column widths when the feed changes from the resize grip, a layout switch, a slash command, or reset.

@@ -208,6 +208,7 @@ local function dumpNode(obj, seen)
     minv = obj.minv,
     maxv = obj.maxv,
     barColor = obj.barColor,
+    vscroll = obj.vscroll,
     points = points,
     kids = kids,
   }
@@ -523,6 +524,59 @@ Stub.loc = {
 Stub.Fire("LOSS_OF_CONTROL_ADDED")
 if addonNS.PaintCrowd then addonNS.PaintCrowd() end
 addScene("cctimer", "Crowd control timers", "EavesDropForeverLoc", addonNS.Profile().theme)
+
+-- 1.8.0 labeled scenes: resize readout, profile share, layout button, column widths.
+addonNS.Profile().locked = false
+addonNS.Profile().resizeReadout = true
+addonNS.Profile().layoutButton = true
+addonNS.Profile().columnWidthEdit = true
+addonNS.Profile().profileShare = true
+addonNS.SetFeedLayout("list")
+addonNS.Fire("ED_PROFILE")
+paintFeed()
+local gripBtn = _G.EavesDropForeverGrip
+if gripBtn and gripBtn.scripts and gripBtn.scripts.OnMouseDown then gripBtn.scripts.OnMouseDown(gripBtn) end
+addonNS.frame:SetSize(360, 240)
+if addonNS.frame.scripts and addonNS.frame.scripts.OnSizeChanged then
+  addonNS.frame.scripts.OnSizeChanged(addonNS.frame, 360, 240)
+end
+addScene("readout", "Live resize readout", "EavesDropForeverFrame", addonNS.Profile().theme)
+if gripBtn and gripBtn.scripts and gripBtn.scripts.OnMouseUp then gripBtn.scripts.OnMouseUp(gripBtn) end
+
+addScene("layout", "Title-bar layout button", "EavesDropForeverFrame", addonNS.Profile().theme)
+
+addonNS.OpenOptions()
+local function clickOption(name)
+  for i = 1, #(Stub.frames or {}) do
+    local f = Stub.frames[i]
+    if f.GetText and f:GetText() == name and f.scripts and f.scripts.OnClick then
+      f.scripts.OnClick(f)
+      return true
+    end
+  end
+  return false
+end
+clickOption("Display")
+addonNS.SetFeedLayout("columns")
+addonNS.Fire("ED_PROFILE")
+if addonNS.RefreshOptions then addonNS.RefreshOptions() end
+local optScroll = _G.EavesDropForeverOptionsScroll
+if optScroll and optScroll.SetVerticalScroll then optScroll:SetVerticalScroll(4600) end
+addScene("colwidth", "Column width controls", "EavesDropForeverOptions", "graphite")
+
+clickOption("Display")
+if addonNS.ExportProfile then
+  local text = addonNS.ExportProfile()
+  if _G.EavesDropForeverExport and text then _G.EavesDropForeverExport:SetText(text) end
+end
+if _G.EavesDropForeverImport then _G.EavesDropForeverImport:SetText("EDF180|0|1|{}") end
+if optScroll and optScroll.SetVerticalScroll then optScroll:SetVerticalScroll(4740) end
+addScene("profile", "Profile export and import", "EavesDropForeverOptions", "graphite")
+if optScroll and optScroll.SetVerticalScroll then optScroll:SetVerticalScroll(0) end
+local opt = _G.EavesDropForeverOptions
+if opt then opt:Hide() end
+addonNS.SetFeedLayout("list")
+addonNS.Fire("ED_PROFILE")
 
 local outPath = arg[1] or (here .. "/dump.json")
 local fh = assert(io.open(outPath, "w"))

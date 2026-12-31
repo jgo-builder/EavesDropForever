@@ -1,4 +1,4 @@
-# EavesDrop Forever 1.7.1
+# EavesDrop Forever 1.8.0
 
 The classic EavesDrop, resurrected for Forever, with new features.
 

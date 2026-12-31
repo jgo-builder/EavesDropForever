@@ -114,6 +114,10 @@ function layout(root) {
           box.h = Math.max(8, Math.abs(y2 - y1) || box.h);
         }
       }
+      const scrollFrame = parentId && byId[parentId];
+      if (scrollFrame && scrollFrame.kind === "ScrollFrame" && scrollFrame.vscroll) {
+        box.y -= scrollFrame.vscroll;
+      }
       boxes[node.id] = box;
     }
     pending = next;
@@ -297,6 +301,9 @@ function htmlFor(scene) {
       if (dur && dur > 0 && start != null) remain = Math.max(0, Math.min(1, (start + dur - now) / dur));
       const gone = Math.round((1 - remain) * 360);
       parts.push(`<div class="sweep" style="${style.join(";")};background:conic-gradient(from -90deg, rgba(0,0,0,.82) 0deg ${gone}deg, rgba(255,214,120,.42) ${gone}deg 360deg)"></div>`);
+    } else if (node.kind === "EditBox" && (node.name === "EavesDropForeverExport" || node.name === "EavesDropForeverImport")) {
+      const shown = escapeHtml(String(node.text || "").slice(0, 36));
+      parts.push(`<div class="fr" style="${style.join(";")};background:#1a1a1c;border-color:${theme.accent};overflow:hidden;color:${theme.text};font-size:11px;padding:2px 4px;box-sizing:border-box">${shown}</div>`);
     } else if (node.kind === "Texture") {
       if (node.texture && !node.color) {
         const look = iconLook(node.texture);

@@ -188,7 +188,7 @@ check("options open with blacklist field", true)
 addonNS.Profile().abbreviate = "comma"
 addonNS.Profile().outline = "OUTLINE"
 check("profile keeps 1.0 keys", addonNS.Profile().rows ~= nil and addonNS.Profile().merge == true)
-check("version", addonNS.VERSION == "1.7.1")
+check("version", addonNS.VERSION == "1.8.0")
 check("history survived options", addonNS.HistoryLen() == beforeClear)
 
 -- Matching: a fire cast should be able to name a later fire hit.
@@ -222,6 +222,9 @@ dofile(here .. "/review171b.lua")(check, Stub, here, addonNS)
 dofile(here .. "/review171c.lua")(check, Stub, here, addonNS)
 dofile(here .. "/review171d.lua")(check, Stub, here, addonNS)
 dofile(here .. "/review171.lua")(check, Stub, here, addonNS)
+dofile(here .. "/features180.lua")(check, Stub, here, addonNS)
+dofile(here .. "/features180b.lua")(check, Stub, here, addonNS)
+dofile(here .. "/features180c.lua")(check, Stub, here, addonNS)
 
 -- Lint must pass with 0 warnings.
 do
@@ -471,6 +474,12 @@ do
     local ok = os.execute("python3 " .. here .. "/../tools/preview/check.py " .. here .. "/../docs/screenshots")
     check("preview corner notes inside every PNG", ok == 0 or ok == true)
   end
+end
+
+-- The player zip and the GitHub release tree must not ship blocked credit wording.
+do
+  local ok = os.execute("python3 " .. here .. "/package.py")
+  check("addon zip and GitHub release tree pass the credit grep", ok == 0 or ok == true)
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

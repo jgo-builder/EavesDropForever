@@ -769,7 +769,9 @@ local function applyChrome()
     panel.title:SetTextColor(t.accent[1], t.accent[2], t.accent[3])
   end
   local rowsN = math.max(1, math.min(MAX_ROWS, tonumber(p.periodRows) or 8))
-  panel:SetSize(284, 28 + rowsN * 28)
+  local iconSize = math.max(10, math.min(28, tonumber(p.periodIcon) or 16))
+  local step = math.max(36, iconSize + 18)
+  panel:SetSize(math.max(284, 120 + 6 * step), 28 + rowsN * 28)
 end
 
 local function ensure()
@@ -988,6 +990,8 @@ paintPeriodRow = function(row, u, now, p, iconSize, targetGUID)
         local spell = u.spells[s]
         local icon = row.icons[s]
         icon:SetSize(iconSize, iconSize)
+        icon:ClearAllPoints()
+        icon:SetPoint("LEFT", 108 + (s - 1) * math.max(36, iconSize + 18), 2)
         if row.cools and row.cools[s] then row.cools[s]:SetSize(iconSize, iconSize) end
         local cool = row.cools and row.cools[s]
         if not spell then

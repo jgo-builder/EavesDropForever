@@ -20,5 +20,7 @@ jobs:
           done
       - name: Tests
         run: lua5.1 tests/run.lua
+      - name: Package grep
+        run: python3 tests/package.py
       - name: Bench
         run: lua5.1 tests/bench.lua

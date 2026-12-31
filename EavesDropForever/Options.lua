@@ -203,6 +203,14 @@ local FEATURES = {
     desc = "Skip Find Herbs and other tracking buffs. In combat a hidden name can still show. Off by default." },
   { key = "joinGains", cat = "Notices", label = "Join close XP and money gains",
     desc = "Join experience or money gains that arrive within 2 seconds. Off by default." },
+  { key = "columnWidthEdit", cat = "Display", label = "Edit column widths",
+    desc = "Click a column width in options to change it. Divider drags still work." },
+  { key = "layoutButton", cat = "Display", label = "Layout button",
+    desc = "Show a title-bar button that cycles one list, two columns, and three columns." },
+  { key = "resizeReadout", cat = "Display", label = "Resize readout",
+    desc = "Show the feed width and height while the resize grip is dragged." },
+  { key = "profileShare", cat = "Display", label = "Profile import and export",
+    desc = "Copy or paste a profile string. History and secret values are never included." },
 }
 
 local SLIDERS = {
@@ -390,7 +398,7 @@ local function paintCredits(row, header, y)
     r.desc:SetText(c.note)
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, y)
-    y = y - 44
+    y = y - 52
   end
   return y
 end
@@ -438,7 +446,7 @@ local function rebuild()
     local r = rows[used]
     if not r then
       r = CreateFrame("Frame", nil, child)
-      r:SetSize(420, 44)
+      r:SetSize(420, 52)
       r:EnableMouse(true)
       r:EnableMouseWheel(true)
       r:SetScript("OnMouseWheel", scrollRows)
@@ -551,7 +559,7 @@ local function rebuild()
     end)
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, y)
-    y = y - 44
+    y = y - 52
   end
 
   if category == "Credits" then
@@ -570,7 +578,7 @@ local function rebuild()
       r:EnableMouse(true)
       r:ClearAllPoints()
       r:SetPoint("TOPLEFT", 0, y)
-      y = y - 44
+      y = y - 52
       if win.shownLabels then win.shownLabels.Height = r.label:GetText() end
     end
     for _, s in ipairs(SLIDERS) do
@@ -605,7 +613,7 @@ local function rebuild()
         end)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", 0, y)
-        y = y - 44
+        y = y - 52
       end
     end
     header("Display switches")
@@ -617,15 +625,44 @@ local function rebuild()
     end
     end
     local function paintColumnWidths(cycleRow, profile)
-      local widths = Logic.NormalizeWidths(profile.columnWidths, profile.columnOrder or { "incoming", "outgoing", "events" })
-      cycleRow("Incoming column", "Drag the column divider to change this width.",
-        string.format("%.0f%%", (widths.incoming or 0) * 100), function() end)
-      cycleRow("Outgoing column", "Drag the column divider to change this width.",
-        string.format("%.0f%%", (widths.outgoing or 0) * 100), function() end)
-      if (profile.feedLayout or "list") == "three" then
-        cycleRow("Events column", "Drag the column divider to change this width.",
-          string.format("%.0f%%", (widths.events or 0) * 100), function() end)
+      local order = profile.columnOrder or { "incoming", "outgoing", "events" }
+      if (profile.feedLayout or "list") ~= "three" then order = { "incoming", "outgoing" } end
+      local widths = Logic.NormalizeWidths(profile.columnWidths, order)
+      local labels = { incoming = "Incoming column", outgoing = "Outgoing column", events = "Events column" }
+      local function bump(key, button)
+        if ns.Profile().columnWidthEdit == false then return end
+        local nowOrder = ns.Profile().columnOrder or { "incoming", "outgoing", "events" }
+        if (ns.Profile().feedLayout or "list") ~= "three" then nowOrder = { "incoming", "outgoing" } end
+        local now = Logic.NormalizeWidths(ns.Profile().columnWidths, nowOrder)
+        local delta = button == "RightButton" and -0.01 or 0.01
+        ns.Profile().columnWidths = Logic.SetColumnShare(now, nowOrder, key, (now[key] or 0) + delta, 0.12)
+        ns.Fire("ED_PROFILE")
       end
+      for i = 1, #order do
+        local key = order[i]
+        local editable = profile.columnWidthEdit ~= false
+        local desc = editable and "Click to raise this column by 1%. Right-click to lower it."
+          or "Turn on Edit column widths to change this here. Divider drags still work."
+        cycleRow(labels[key], desc, string.format("%.0f%%", (widths[key] or 0) * 100), function(button)
+          bump(key, button)
+        end)
+      end
+    end
+    local function paintProfileShare(cycleRow, profile)
+      if profile.profileShare == false then return end
+      cycleRow("Include positions", "Click to include or leave out window positions in the export.",
+        profile.sharePositions and "yes" or "no", function()
+        ns.Profile().sharePositions = not ns.Profile().sharePositions
+        ns.Fire("ED_PROFILE")
+      end)
+      cycleRow("Export profile", "Click to put a copyable profile string in the export box.", "export", function()
+        local text = ns.ExportProfile and ns.ExportProfile()
+        if win.exportBox and text then win.exportBox:SetText(text) end
+      end)
+      cycleRow("Import profile", "Click to import the string in the import box.", "import", function()
+        local text = win.importBox and win.importBox:GetText() or ""
+        if ns.ImportProfile then ns.ImportProfile(text) end
+      end)
     end
     local function paintSoundRows(cycleRow, profile)
       local soundRows = {
@@ -721,13 +758,13 @@ local function rebuild()
         if win.shownLabels then win.shownLabels[label] = r.label:GetText() end
         r.desc:SetText(desc)
         r:EnableMouse(true)
-        r:SetScript("OnMouseUp", function()
-          apply()
+        r:SetScript("OnMouseUp", function(_, button)
+          apply(button)
           rebuild()
         end)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", 0, y)
-        y = y - 44
+        y = y - 52
       end
       cycleRow("Number style", "Click to cycle short, comma, or full numbers.", p.abbreviate or "short", function()
         setKey("abbreviate", cycle(ABBREV, ns.Profile().abbreviate or "short"))
@@ -787,6 +824,7 @@ local function rebuild()
       end)
       paintSoundRows(cycleRow, p)
       paintColumnWidths(cycleRow, p)
+      paintProfileShare(cycleRow, p)
       cycleRow("Feed layout", "Click to cycle one list, two columns, or three columns.", p.feedLayout or "list", function()
         local nextLayout = cycle({ "list", "columns", "three" }, ns.Profile().feedLayout or "list")
         if ns.SetFeedLayout then ns.SetFeedLayout(nextLayout) else setKey("feedLayout", nextLayout) end
@@ -863,7 +901,6 @@ local function rebuild()
         setKey("crowdLook", cycle({ "feed", "box" }, ns.Profile().crowdLook or "feed"))
       end)
     end
-    paintExtras()
     paintDisplay()
   else
     if q == "" and category == "All" then
@@ -884,6 +921,11 @@ local function rebuild()
 
   for i = used + 1, #rows do rows[i]:Hide() end
   child:SetHeight(math.max(100, -y + 8))
+  if win.exportBox then
+    local share = p.profileShare ~= false
+    win.exportBox:SetShown(share)
+    win.importBox:SetShown(share)
+  end
   applyTheme()
   rebuilding = false
 end
@@ -1013,7 +1055,7 @@ local function ensure()
 
   local scroll = CreateFrame("ScrollFrame", "EavesDropForeverOptionsScroll", win, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 100, -96)
-  scroll:SetPoint("BOTTOMRIGHT", -28, 36)
+  scroll:SetPoint("BOTTOMRIGHT", -28, 88)
   win.scroll = scroll
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(420, 400)
@@ -1064,6 +1106,25 @@ local function ensure()
   end)
   tip(black, "Blacklist", "Hide matching spell names or ids from the feed.")
   win.black = black
+
+  local exportBox = CreateFrame("EditBox", "EavesDropForeverExport", win, "InputBoxTemplate")
+  exportBox:SetSize(220, 20)
+  exportBox:SetPoint("BOTTOMLEFT", 12, 40)
+  exportBox:SetAutoFocus(false)
+  tip(exportBox, "Export profile", "Copy this profile string. It never includes history or secret values.")
+  win.exportBox = exportBox
+
+  local importBox = CreateFrame("EditBox", "EavesDropForeverImport", win, "InputBoxTemplate")
+  importBox:SetSize(200, 20)
+  importBox:SetPoint("LEFT", exportBox, "RIGHT", 8, 0)
+  importBox:SetAutoFocus(false)
+  importBox:SetScript("OnEnterPressed", function(self)
+    ns.lastImport = self:GetText() or ""
+    if ns.ImportProfile then ns.ImportProfile(ns.lastImport) end
+    self:ClearFocus()
+  end)
+  tip(importBox, "Import profile", "Paste a profile string and press Enter. Bad or old strings are rejected.")
+  win.importBox = importBox
 
   if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "EavesDropForeverOptions" end
   win:SetScript("OnShow", function()

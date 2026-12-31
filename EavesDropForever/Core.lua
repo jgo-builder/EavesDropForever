@@ -1,4 +1,4 @@
--- EavesDrop Forever 1.7.1
+-- EavesDrop Forever 1.8.0
 -- Built on Darren's v0.7 Forever path: UNIT_COMBAT for hits, combat-log line
 -- colour for outgoing classification, COMBAT_TEXT_UPDATE for notices.
 -- COMBAT_LOG_EVENT_UNFILTERED is restricted and is never registered.
@@ -181,6 +181,106 @@ function ns.SetProfileMode(mode)
   ns.db.profileMode = (mode == "character") and "character" or "shared"
   ensureCharProfile()
   ns.Fire("ED_PROFILE")
+end
+
+local function shareOff()
+  return ns.Profile().profileShare == false
+end
+
+local function inCombat()
+  if InCombatLockdown then
+    local ok, locked = pcall(InCombatLockdown)
+    if ok and locked then return true end
+  end
+  if UnitAffectingCombat and UnitAffectingCombat("player") then return true end
+  return false
+end
+
+local function keepPositions(profile, keepFrames, keepPeriod, keepAngle)
+  profile.frames = profile.frames or {}
+  for id, frame in pairs(keepFrames or {}) do
+    profile.frames[id] = profile.frames[id] or {}
+    if type(frame) == "table" then
+      profile.frames[id].point = frame.point
+      profile.frames[id].rel = frame.rel
+      profile.frames[id].x = frame.x
+      profile.frames[id].y = frame.y
+    end
+  end
+  profile.periodPos = keepPeriod
+  profile.minimapAngle = keepAngle
+end
+
+local function applyPositions(profile)
+  if not ns.db then return end
+  local frames = profile.frames or {}
+  local feed = frames.feed
+  if feed and feed.x and feed.y then
+    ns.db.pos = { feed.point or "CENTER", feed.rel or "CENTER", feed.x, feed.y }
+  end
+  if profile.periodPos then
+    ns.db.periodPos = Logic.Copy(profile.periodPos)
+  end
+  local swing = frames.swing
+  if swing and swing.x and swing.y then
+    ns.db.swingPos = { swing.point or "CENTER", swing.rel or "CENTER", swing.x, swing.y }
+  end
+  local tracker = frames.tracker
+  if tracker and tracker.x and tracker.y then
+    ns.db.trackerPos = { tracker.point or "CENTER", tracker.rel or "CENTER", tracker.x, tracker.y }
+  end
+  if profile.minimapAngle and ns.db.minimap then
+    ns.db.minimap.minimapPos = profile.minimapAngle
+  end
+end
+
+function ns.ExportProfile()
+  if shareOff() then
+    local err = "Profile import and export is turned off."
+    ns.Print(err)
+    return nil, err
+  end
+  local text, err = Logic.ExportProfile(ns.Profile(), ns.Profile().sharePositions and true or false)
+  ns.lastExport = text
+  if not text then ns.Print(err or "export failed.") end
+  return text, err
+end
+
+function ns.ImportProfile(text)
+  if shareOff() then
+    local err = "Profile import and export is turned off."
+    ns.Print(err)
+    return false, err
+  end
+  if inCombat() then
+    local err = "Leave combat before importing a profile."
+    ns.Print(err)
+    return false, err
+  end
+  text = text or ns.lastImport or ""
+  local incoming, withPosOrErr = Logic.ImportProfile(text)
+  if not incoming then
+    ns.Print(withPosOrErr or "import failed.")
+    return false, withPosOrErr
+  end
+  local profile = ns.Profile()
+  local keepFrames = Logic.Copy(profile.frames or {})
+  local keepPeriod = profile.periodPos and Logic.Copy(profile.periodPos) or nil
+  local keepAngle = profile.minimapAngle
+  local nextProfile = Logic.Copy(profile)
+  for key, value in pairs(incoming) do
+    nextProfile[key] = Logic.Copy(value)
+  end
+  if not withPosOrErr then
+    keepPositions(nextProfile, keepFrames, keepPeriod, keepAngle)
+  end
+  for key in pairs(profile) do profile[key] = nil end
+  for key, value in pairs(nextProfile) do profile[key] = value end
+  if withPosOrErr then applyPositions(profile) end
+  ns.Fire("ED_PROFILE")
+  if ns.RefreshFrames then ns.RefreshFrames() end
+  ns.Print("profile imported.")
+  return true
 end
 
 function ns.ResetProfile()

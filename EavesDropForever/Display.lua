@@ -157,6 +157,19 @@ local linkText = linkBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 linkText:SetPoint("CENTER")
 linkText:SetText("=")
 
+local layoutBtn = CreateFrame("Button", "EavesDropForeverLayout", win)
+layoutBtn:SetSize(16, 16)
+layoutBtn:SetPoint("LEFT", linkBtn, "RIGHT", 2, 0)
+layoutBtn:RegisterForClicks("LeftButtonUp")
+local layoutText = layoutBtn:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+layoutText:SetPoint("CENTER")
+layoutText:SetText("1")
+
+local sizeReadout = win:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+sizeReadout:SetPoint("BOTTOM", win, "TOP", 0, 18)
+sizeReadout:SetTextColor(1, 0.82, 0.3)
+sizeReadout:Hide()
+
 local grip = CreateFrame("Button", "EavesDropForeverGrip", win)
 grip:SetSize(16, 16)
 grip:SetPoint("BOTTOMRIGHT", -1, 1)
@@ -1279,6 +1292,14 @@ local function refreshSize(p)
   if p.feedLayout == "columns" then divider:Show() else divider:Hide() end
 end
 
+local function paintLayoutButton(p)
+  layoutBtn:SetShown(p.layoutButton ~= false and not p.hideTab)
+  local layout = p.feedLayout or "list"
+  if layout == "three" then layoutText:SetText("3")
+  elseif layout == "columns" then layoutText:SetText("2")
+  else layoutText:SetText("1") end
+end
+
 local function refreshLook(p)
   tabText:SetText("EavesDrop")
   tab:SetWidth(p.locked and 108 or 92)
@@ -1288,6 +1309,7 @@ local function refreshLook(p)
   end
   linkText:SetText((p.scrollMode or "linked") == "linked" and "=" or "|")
   grip:SetShown(not p.locked)
+  paintLayoutButton(p)
   local style = p.frameStyle and p.frameStyle.feed or {}
   win:SetScale(style.scale or p.scale or 1)
   local theme = Logic.Theme(style.theme or p.theme or "graphite")
@@ -1590,6 +1612,44 @@ end)
 linkBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 local sizingFeed = false
+
+layoutBtn:SetScript("OnClick", function()
+  local p = ns.Profile()
+  if not p or p.layoutButton == false then return end
+  local cur = p.feedLayout or "list"
+  local nextLayout = (cur == "list" and "columns") or (cur == "columns" and "three") or "list"
+  if ns.SetFeedLayout then ns.SetFeedLayout(nextLayout) end
+end)
+layoutBtn:SetScript("OnEnter", function(self)
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  local layout = (ns.Profile() and ns.Profile().feedLayout) or "list"
+  GameTooltip:SetText("Feed layout")
+  GameTooltip:AddLine("Now showing " .. layout .. ". Click to cycle one list, two columns, and three columns.", 1, 1, 1, true)
+  GameTooltip:Show()
+end)
+layoutBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+local function showSizeReadout()
+  local p = ns.Profile()
+  if not p or p.resizeReadout == false or not sizingFeed then
+    sizeReadout:Hide()
+    return
+  end
+  local w = math.floor((win:GetWidth() or 0) + 0.5)
+  local h = math.floor((win:GetHeight() or 0) + 0.5)
+  sizeReadout:SetText(w .. " x " .. h)
+  sizeReadout:Show()
+end
+
+local function hideSizeReadout()
+  sizeReadout:Hide()
+end
+
+function ns.SizeReadout()
+  if sizeReadout:IsShown() then return sizeReadout:GetText() end
+  return nil
+end
+
 local sizeBefore
 local divBefore
 local dragCol
@@ -1615,6 +1675,7 @@ function ns.CancelFeedGesture()
     sizingFeed = false
     restoreFeedSize()
     sizeBefore = nil
+    hideSizeReadout()
     changed = true
   else
     win:StopMovingOrSizing()
@@ -1656,9 +1717,11 @@ grip:SetScript("OnMouseDown", function()
   }
   win:SetResizable(true)
   win:StartSizing("BOTTOMRIGHT")
+  showSizeReadout()
 end)
 grip:SetScript("OnMouseUp", function()
   win:StopMovingOrSizing()
+  hideSizeReadout()
   if inLockdown() then
     if sizingFeed then
       sizingFeed = false
@@ -1708,6 +1771,7 @@ win:SetScript("OnSizeChanged", function(_, w)
   end
   laidRows = 0
   if redraw then redraw() end
+  showSizeReadout()
 end)
 
 for i = 1, 3 do
