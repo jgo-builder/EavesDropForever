@@ -1,0 +1,40 @@
+## Interface: 16001
+## Title: EavesDrop Forever
+## Notes: Incoming on the left, outgoing on the right. A Forever combat feed inspired by Grayhoof's EavesDrop.
+## Author: Darren
+## Version: 1.7.0
+## SavedVariables: EavesDropForeverDB
+## OptionalDeps: Blizzard_CombatLog
+
+Libs\LibStub.lua
+Libs\CallbackHandler-1.0.lua
+Libs\Broker.lua
+Libs\LibDBIcon-1.0.lua
+Logic.lua
+Credits.lua
+Core.lua
+Frames.lua
+Debug.lua
+Match.lua
+Display.lua
+Combat.lua
+Notices.lua
+Death.lua
+Period.lua
+Segments.lua
+Meter.lua
+SCT.lua
+Records.lua
+Swing.lua
+Alerts.lua
+Farm.lua
+Upkeep.lua
+Sounds.lua
+Share.lua
+Extras.lua
+LogLines.lua
+Crowd.lua
+Tracker.lua
+Options.lua
+Menu.lua
+Launcher.lua

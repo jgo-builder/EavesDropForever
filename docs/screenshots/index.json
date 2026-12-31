@@ -1,0 +1,31 @@
+{
+  "version": "1.7.0",
+  "files": [
+    "feed-graphite.png",
+    "feed-ember.png",
+    "feed-moonwell.png",
+    "feed-frost.png",
+    "feed-grove.png",
+    "feed-dusk.png",
+    "feed-brass.png",
+    "options.png",
+    "period.png",
+    "death.png",
+    "segments.png",
+    "review.png",
+    "replay.png",
+    "records.png",
+    "swing.png",
+    "farm.png",
+    "share.png",
+    "ccwarn.png",
+    "columns.png",
+    "three-linked.png",
+    "three-independent.png",
+    "lowhealth.png",
+    "grip.png",
+    "unlocked.png",
+    "locked.png",
+    "cctimer.png"
+  ]
+}

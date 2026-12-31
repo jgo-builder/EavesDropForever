@@ -1,0 +1,4 @@
+LibStub is public domain.
+CallbackHandler-1.0 is BSD-2.0, Ace3 Development Team.
+LibDBIcon-1.0 is Ace3 Style BSD.
+A compatible launcher registry from another addon is used when one is already loaded. This addon otherwise publishes its own small registry.
