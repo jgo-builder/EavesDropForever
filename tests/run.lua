@@ -188,7 +188,7 @@ check("options open with blacklist field", true)
 addonNS.Profile().abbreviate = "comma"
 addonNS.Profile().outline = "OUTLINE"
 check("profile keeps 1.0 keys", addonNS.Profile().rows ~= nil and addonNS.Profile().merge == true)
-check("version", addonNS.VERSION == "1.7.0")
+check("version", addonNS.VERSION == "1.7.1")
 check("history survived options", addonNS.HistoryLen() == beforeClear)
 
 -- Matching: a fire cast should be able to name a later fire hit.
@@ -218,6 +218,10 @@ dofile(here .. "/review17.lua")(check, Stub, here, addonNS)
 dofile(here .. "/review17b.lua")(check, Stub, here, addonNS)
 dofile(here .. "/review17c.lua")(check, Stub, here, addonNS)
 dofile(here .. "/review17d.lua")(check, Stub, here, addonNS)
+dofile(here .. "/review171b.lua")(check, Stub, here, addonNS)
+dofile(here .. "/review171c.lua")(check, Stub, here, addonNS)
+dofile(here .. "/review171d.lua")(check, Stub, here, addonNS)
+dofile(here .. "/review171.lua")(check, Stub, here, addonNS)
 
 -- Lint must pass with 0 warnings.
 do

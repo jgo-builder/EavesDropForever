@@ -53,6 +53,8 @@ local function saveFrame(frame, spec)
       p.width = frame:GetWidth()
       p.feedHeight = frame:GetHeight()
     end
+  elseif spec.id == "tracker" and ns.db then
+    ns.db.trackerSize = { frame:GetWidth(), frame:GetHeight() }
   end
 end
 
@@ -98,10 +100,25 @@ function ns.BindFrame(frame, spec)
 
   frame:SetScript("OnDragStart", function(self)
     if lockedOf(spec) or inLockdown() then return end
+    local point, _, rel, x, y = self:GetPoint()
+    self._edMoving = true
+    self._edMoveBefore = { point = point, rel = rel, x = x, y = y }
     self:StartMoving()
   end)
   frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
+    if inLockdown() or not self._edMoving then
+      local before = self._edMoveBefore
+      self._edMoving = nil
+      self._edMoveBefore = nil
+      if before and before.point and not inLockdown() then
+        self:ClearAllPoints()
+        self:SetPoint(before.point, UIParent, before.rel or before.point, before.x or 0, before.y or 0)
+      end
+      return
+    end
+    self._edMoving = nil
+    self._edMoveBefore = nil
     saveFrame(self, spec)
   end)
 
@@ -128,10 +145,21 @@ function ns.BindFrame(frame, spec)
     end)
     grip:SetScript("OnMouseDown", function()
       if lockedOf(spec) or inLockdown() then return end
+      frame._edSizing = true
+      frame._edSizeBefore = { w = frame:GetWidth(), h = frame:GetHeight() }
       frame:StartSizing("BOTTOMRIGHT")
     end)
     grip:SetScript("OnMouseUp", function()
       frame:StopMovingOrSizing()
+      if inLockdown() then
+        local before = frame._edSizeBefore
+        frame._edSizing = nil
+        frame._edSizeBefore = nil
+        if before then frame:SetSize(before.w, before.h) end
+        return
+      end
+      frame._edSizing = nil
+      frame._edSizeBefore = nil
       local w, h = Logic.ClampSize(frame:GetWidth(), frame:GetHeight(), boundsOf(spec))
       frame:SetSize(w, h)
       saveFrame(frame, spec)
@@ -258,6 +286,28 @@ function ns.ResetFramePositions()
     ns.frame:SetPoint("CENTER", 300, 0)
   end
   ns.Fire("ED_PROFILE")
+end
+
+function ns.CancelFrameGestures()
+  for i = 1, #bound do
+    local frame = bound[i]
+    if frame.StopMovingOrSizing then frame:StopMovingOrSizing() end
+    if frame._edSizing then
+      local before = frame._edSizeBefore
+      frame._edSizing = nil
+      frame._edSizeBefore = nil
+      if before and before.w and before.h then frame:SetSize(before.w, before.h) end
+    end
+    if frame._edMoving then
+      local before = frame._edMoveBefore
+      frame._edMoving = nil
+      frame._edMoveBefore = nil
+      if before and before.point then
+        frame:ClearAllPoints()
+        frame:SetPoint(before.point, UIParent, before.rel or before.point, before.x or 0, before.y or 0)
+      end
+    end
+  end
 end
 
 function ns.FrameLocked(id)

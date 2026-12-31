@@ -176,6 +176,7 @@ local function help()
   ns.Print("/ed segments | review | replay | period | revenge")
   ns.Print("/ed records | farm | share [party|guild|say|raid]")
   ns.Print("/ed rows N | scale N | alpha N")
+  ns.Print("Width, layout, and column widths are in options. /ed config opens that window.")
   ns.Print("/ed debug | debug on | debug off | debug clear")
   ns.Print("/eavesdrop and /edf do the same.")
 end
@@ -284,6 +285,8 @@ local function slashNumber(cmd, value)
   elseif cmd == "alpha" then n = Logic.Clamp(n, 0, 1)
   else return false end
   ns.Profile()[cmd] = n
+  local feed = ns.Profile().frameStyle and ns.Profile().frameStyle.feed
+  if feed and (cmd == "scale" or cmd == "alpha") and feed[cmd] ~= nil then feed[cmd] = n end
   ns.Fire("ED_PROFILE")
   return true
 end

@@ -106,7 +106,16 @@ function Stub.Frame()
   function f:SetMovable() end
   function f:SetClampedToScreen() end
   function f:EnableMouse(v) self.mouse = v ~= false end
-  function f:EnableMouseWheel() end
+  function f:IsMouseEnabled() return self.mouse and true or false end
+  function f:EnableMouseWheel(v) self.mouseWheel = v ~= false end
+  function f:IsMouseWheelEnabled() return self.mouseWheel and true or false end
+  function f:GetVerticalScroll() return self.vscroll or 0 end
+  function f:SetVerticalScroll(v) self.vscroll = v or 0 end
+  function f:GetVerticalScrollRange()
+    local child = self.child
+    local childH = child and (child.h or 0) or 0
+    return math.max(0, childH - (self.h or 0))
+  end
   function f:RegisterForDrag() end
   function f:RegisterForClicks() end
   function f:SetAttribute(k, v)
@@ -185,8 +194,9 @@ function Stub.Frame()
   end
   function f:SetParent(p) self._parent = p end
   function f:IsShown() return self.shown end
-  function f:StartMoving() end
-  function f:StopMovingOrSizing() end
+  function f:StartMoving() self.moving = true self.sizing = false end
+  function f:StartSizing() self.sizing = true self.moving = false end
+  function f:StopMovingOrSizing() self.moving = false self.sizing = false end
   function f:GetPoint()
     local p = self.point
     if not p then return "CENTER", nil, "CENTER", 300, 0 end
@@ -196,9 +206,13 @@ function Stub.Frame()
     return p[1], p[2], p[3], p[4], p[5]
   end
   function f:SetScale(s) self.scale = s end
+  function f:GetScale() return self.scale or 1 end
   function f:SetAlpha(a) self.alpha = a end
   function f:GetAlpha() return self.alpha end
   function f:EnableMouse(v) self.mouse = v ~= false end
+  function f:IsMouseEnabled() return self.mouse and true or false end
+  function f:EnableMouseWheel(v) self.mouseWheel = v ~= false end
+  function f:IsMouseWheelEnabled() return self.mouseWheel and true or false end
   function f:SetBackdrop(v) self.backdrop = v end
   function f:SetBackdropColor(r, g, b, a) self.bgColor = { r, g, b, a } end
   function f:SetBackdropBorderColor(r, g, b, a) self.borderColor = { r, g, b, a } end

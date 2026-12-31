@@ -1,4 +1,4 @@
-# EavesDrop Forever 1.7.0
+# EavesDrop Forever 1.7.1
 
 The classic EavesDrop, resurrected for Forever, with new features.
 
@@ -258,4 +258,4 @@ Contributors should run `luacheck EavesDropForever` before sending a change. The
 
 See [CREDITS.md](CREDITS.md). Grayhoof wrote the original EavesDrop. Darren wrote the Forever 0.7 build this version keeps. Thank you to every author listed there.
 
-Licensing and contact notes are in [CREDITS.md](CREDITS.md#licensing-and-contact).
+Licensing, originality, and contact notes are in [CREDITS.md](CREDITS.md#licensing-originality-and-contact).

@@ -2,7 +2,7 @@
 ## Title: EavesDrop Forever
 ## Notes: Incoming on the left, outgoing on the right. A Forever combat feed inspired by Grayhoof's EavesDrop.
 ## Author: Darren
-## Version: 1.7.0
+## Version: 1.7.1
 ## SavedVariables: EavesDropForeverDB
 ## OptionalDeps: Blizzard_CombatLog
 

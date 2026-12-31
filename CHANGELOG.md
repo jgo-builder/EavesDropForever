@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.7.1
+
+- Options stays open and updates Width, Height, Rows, Scale, Background alpha, Lock frame, layout, and column widths when the feed changes from the resize grip, a layout switch, a slash command, or reset.
+- Scale and Background alpha change the feed even after a per-feed scale or alpha was set. Each option row shows its description on hover.
+- `/ed` help says that width, layout, and column widths are in options.
+- The Width option can go up to the feed maximum of 780. A theme button changes the feed even after a per-feed theme was set. Farm stats window hides the farm window. Resize, column drag, and divider drag stop if combat starts.
+- If combat starts during a grip resize, divider drag, or column drag, the feed returns to the size and order from before the drag. Width, height, Rows, the saved values, and Options agree afterward.
+- Feature rows accept the mouse on a freshly opened Combat page, so their tooltips appear. Each switch and pin has its own tooltip, and the mouse wheel still scrolls the options list.
+- The proc tracker and the other windows restore their pre-drag size if combat starts during a resize, and that interrupted size is not saved. Option rows reused from section headers keep a mouse-wheel handler.
+- If combat starts while the feed is being moved, the feed returns to the position from before the drag, and releasing the mouse does not save the interrupted spot. A finished move still saves only the position.
+
 ## 1.7.0
 
 - Frames can be dragged, resized from a bottom-right grip, and locked. Size and position are saved per profile. Locking hides the grip and stops dragging. Combat lockdown skips a move or resize that would taint.

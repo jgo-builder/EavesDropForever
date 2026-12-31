@@ -5,7 +5,7 @@ ns = ns or {}
 local Logic = {}
 ns.Logic = Logic
 
-Logic.VERSION = "1.7.0"
+Logic.VERSION = "1.7.1"
 Logic.DB_VERSION = 2
 Logic.LEARNED_CAP = 256
 
@@ -522,7 +522,7 @@ function Logic.DefaultProfile()
     nameLimit = 16,
     lowHealth = 35,
     lowMana = 20,
-    -- Classic feed polish.
+    -- Classic feed polish. Specs that name a default keep that default.
     keepRecords = true,
     pauseFadeCombat = true,
     deathRow = true,
@@ -566,7 +566,7 @@ function Logic.DefaultProfile()
     soundLowHealthKit = 8959,
     soundCombatKit = 850,
     shareFight = false,
-    -- FSCT-inspired 1.6.0 features. Each starts off unless an existing switch already covers it.
+    -- FSCT-inspired 1.6.0 features. Each starts off unless the spec uses an existing switch.
     hoverWho = false,
     incomingCC = false,
     crowdControl = false,

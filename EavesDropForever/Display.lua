@@ -185,7 +185,7 @@ end
 
 local dividers = {}
 for i = 1, 2 do
-  dividers[i] = CreateFrame("Button", nil, win)
+  dividers[i] = CreateFrame("Button", "EavesDropForeverDivider" .. i, win)
   dividers[i]:SetWidth(6)
   dividers[i]:Hide()
 end
@@ -213,12 +213,37 @@ local function savePos()
   end
 end
 
+local movingFeed = false
+local moveBefore
+local moveCancelled = false
+
+local function restoreFeedMove()
+  if not moveBefore or not moveBefore.point then return end
+  win:ClearAllPoints()
+  win:SetPoint(moveBefore.point, UIParent, moveBefore.rel or moveBefore.point, moveBefore.x or 0, moveBefore.y or 0)
+end
+
 local function dragStart()
   if inLockdown() then return end
-  if ns.Profile() and not ns.Profile().locked then win:StartMoving() end
+  if ns.Profile() and not ns.Profile().locked then
+    local point, _, rel, x, y = win:GetPoint()
+    movingFeed = true
+    moveCancelled = false
+    moveBefore = { point = point, rel = rel, x = x, y = y }
+    win:StartMoving()
+  end
 end
 local function dragStop()
   win:StopMovingOrSizing()
+  if inLockdown() or moveCancelled then
+    restoreFeedMove()
+    movingFeed = false
+    moveBefore = nil
+    moveCancelled = false
+    return
+  end
+  movingFeed = false
+  moveBefore = nil
   savePos()
 end
 win:SetScript("OnDragStart", dragStart)
@@ -1235,7 +1260,7 @@ function ns.ChooseFeedWidth(w)
   p.userWidth = true
   p.width = w
   autoWidth = nil
-  ns.Refresh()
+  ns.Fire("ED_PROFILE")
 end
 
 local function refreshSize(p)
@@ -1564,13 +1589,87 @@ linkBtn:SetScript("OnEnter", function(self)
 end)
 linkBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
+local sizingFeed = false
+local sizeBefore
+local divBefore
+local dragCol
+local dragDiv
+
+local function restoreFeedSize()
+  local p = ns.Profile()
+  if not sizeBefore or not p then return end
+  win:SetSize(sizeBefore.w, sizeBefore.h)
+  p.width = sizeBefore.width
+  p.rows = sizeBefore.rows
+  p.userWidth = sizeBefore.userWidth
+  p.frames = p.frames or {}
+  p.frames.feed = p.frames.feed or {}
+  p.frames.feed.w = sizeBefore.frameW
+  p.frames.feed.h = sizeBefore.frameH
+end
+
+function ns.CancelFeedGesture()
+  local changed = false
+  if sizingFeed then
+    win:StopMovingOrSizing()
+    sizingFeed = false
+    restoreFeedSize()
+    sizeBefore = nil
+    changed = true
+  else
+    win:StopMovingOrSizing()
+  end
+  if movingFeed or moveBefore then
+    movingFeed = false
+    moveCancelled = true
+    restoreFeedMove()
+    changed = true
+  end
+  if dragDiv then
+    dragDiv = nil
+    local p = ns.Profile()
+    if p and divBefore ~= nil then p.columnWidths = divBefore end
+    divBefore = nil
+    changed = true
+  end
+  if dragCol then
+    dragCol = nil
+    changed = true
+  end
+  if ns.CancelFrameGestures then ns.CancelFrameGestures() end
+  if changed then ns.Fire("ED_PROFILE") end
+end
+
 grip:SetScript("OnMouseDown", function()
   if ns.Profile().locked or inLockdown() then return end
+  local p = ns.Profile()
+  local saved = p.frames and p.frames.feed or {}
+  sizingFeed = true
+  sizeBefore = {
+    w = win:GetWidth(),
+    h = win:GetHeight(),
+    width = p.width,
+    rows = p.rows,
+    userWidth = p.userWidth,
+    frameW = saved.w,
+    frameH = saved.h,
+  }
   win:SetResizable(true)
   win:StartSizing("BOTTOMRIGHT")
 end)
 grip:SetScript("OnMouseUp", function()
   win:StopMovingOrSizing()
+  if inLockdown() then
+    if sizingFeed then
+      sizingFeed = false
+      restoreFeedSize()
+      sizeBefore = nil
+      ns.Fire("ED_PROFILE")
+    end
+    return
+  end
+  sizingFeed = false
+  sizeBefore = nil
   local w, h = Logic.ClampSize(win:GetWidth(), win:GetHeight(), Logic.FRAME_BOUNDS.feed)
   win:SetSize(w, h)
   local p = ns.Profile()
@@ -1583,7 +1682,7 @@ grip:SetScript("OnMouseUp", function()
   p.frames.feed = p.frames.feed or {}
   p.frames.feed.w = w
   p.frames.feed.h = h
-  ns.Refresh()
+  ns.Fire("ED_PROFILE")
 end)
 grip:SetScript("OnEnter", function(self)
   GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -1595,7 +1694,7 @@ grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
 win:SetResizable(true)
 win:SetScript("OnSizeChanged", function(_, w)
   local p = ns.Profile()
-  if not p then return end
+  if not p or inLockdown() then return end
   if autoWidth and w == autoWidth then return end
   -- An automatic three-column size is not a width the player chose.
   if p.feedLayout == "three" and not p.userWidth then
@@ -1611,7 +1710,6 @@ win:SetScript("OnSizeChanged", function(_, w)
   if redraw then redraw() end
 end)
 
-local dragCol
 for i = 1, 3 do
   heads[i]:RegisterForDrag("LeftButton")
   heads[i]:SetScript("OnDragStart", function(self)
@@ -1620,7 +1718,7 @@ for i = 1, 3 do
   end)
   heads[i]:SetScript("OnDragStop", function()
     local p = ns.Profile()
-    if not dragCol or not p or p.feedLayout ~= "three" then dragCol = nil return end
+    if inLockdown() or not dragCol or not p or p.feedLayout ~= "three" then dragCol = nil return end
     local over = columnUnderMouse(p)
     local order = p.columnOrder or { "incoming", "outgoing", "events" }
     local a, b
@@ -1637,22 +1735,29 @@ for i = 1, 3 do
   end)
 end
 
-local dragDiv
 for i = 1, 2 do
   dividers[i]:SetScript("OnMouseDown", function(self)
     if ns.Profile().locked or inLockdown() then return end
+    local p = ns.Profile()
+    divBefore = p and p.columnWidths and Logic.Copy(p.columnWidths) or p and p.columnWidths or {}
     dragDiv = self.index
   end)
   dividers[i]:SetScript("OnMouseUp", function()
+    if inLockdown() then
+      ns.CancelFeedGesture()
+      return
+    end
     dragDiv = nil
+    divBefore = nil
     savePos()
+    ns.Fire("ED_PROFILE")
   end)
   dividers[i].index = i
 end
 
 local function applyDivider(index, cursorX)
   local p = ns.Profile()
-  if not p or p.locked then return end
+  if not p or p.locked or inLockdown() then return end
   local scale = win:GetEffectiveScale() or 1
   local left = win:GetLeft() or 0
   local width = math.max(1, win:GetWidth() or 280)
@@ -1748,6 +1853,12 @@ end
 
 ns.Listen("ED_LOGIN", function()
   if ns.RefreshFrames then ns.RefreshFrames() end
+end)
+
+local regen = CreateFrame("Frame")
+regen:RegisterEvent("PLAYER_REGEN_DISABLED")
+regen:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_REGEN_DISABLED" then ns.CancelFeedGesture() end
 end)
 
 ns.redraw = redraw

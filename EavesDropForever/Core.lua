@@ -1,4 +1,4 @@
--- EavesDrop Forever 1.7.0
+-- EavesDrop Forever 1.7.1
 -- Built on Darren's v0.7 Forever path: UNIT_COMBAT for hits, combat-log line
 -- colour for outgoing classification, COMBAT_TEXT_UPDATE for notices.
 -- COMBAT_LOG_EVENT_UNFILTERED is restricted and is never registered.

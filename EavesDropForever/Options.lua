@@ -208,7 +208,7 @@ local FEATURES = {
 local SLIDERS = {
   { key = "rows", label = "Rows", min = 5, max = 30, step = 1 },
   { key = "rowHeight", label = "Row height", min = 14, max = 28, step = 1 },
-  { key = "width", label = "Width", min = 200, max = 480, step = 10 },
+  { key = "width", label = "Width", min = 200, max = 780, step = 10 },
   { key = "scale", label = "Scale", min = 0.6, max = 1.6, step = 0.05 },
   { key = "alpha", label = "Background alpha", min = 0, max = 1, step = 0.05 },
   { key = "fontSize", label = "Font size", min = 9, max = 18, step = 1 },
@@ -299,6 +299,31 @@ local function theme()
   return Logic.Theme(name), name
 end
 
+local function scrollRows(_, delta)
+  local scroll = win and win.scroll
+  if not scroll or not scroll.GetVerticalScroll then return end
+  local cur = scroll:GetVerticalScroll() or 0
+  local range = scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange() or 0
+  local nextScroll = cur - (delta or 0) * 44
+  if nextScroll < 0 then nextScroll = 0 end
+  if range > 0 and nextScroll > range then nextScroll = range end
+  scroll:SetVerticalScroll(nextScroll)
+end
+
+local function tip(frame, title, text)
+  if not frame or not frame.SetScript then return end
+  frame:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(title)
+    if text and text ~= "" then GameTooltip:AddLine(text, 1, 1, 1, true) end
+    GameTooltip:Show()
+  end)
+  frame:SetScript("OnLeave", function()
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+end
+
 local function applyTheme()
   if not win then return end
   local t = theme()
@@ -370,8 +395,37 @@ local function paintCredits(row, header, y)
   return y
 end
 
+local function feedStyle()
+  local p = ns.Profile()
+  return p and p.frameStyle and p.frameStyle.feed or {}
+end
+
+local function liveFeedScale()
+  local p = ns.Profile() or {}
+  return feedStyle().scale or p.scale or 1
+end
+
+local function liveFeedAlpha()
+  local p = ns.Profile() or {}
+  local alpha = feedStyle().alpha
+  if alpha == nil then alpha = p.alpha end
+  if alpha == nil then alpha = 0.5 end
+  return alpha
+end
+
+local function syncFeedLook(key, value)
+  local p = ns.Profile()
+  if not p then return end
+  p.frameStyle = p.frameStyle or {}
+  p.frameStyle.feed = p.frameStyle.feed or {}
+  if p.frameStyle.feed[key] ~= nil then p.frameStyle.feed[key] = value end
+end
+
+local rebuilding = false
 local function rebuild()
-  if not win then return end
+  if not win or rebuilding then return end
+  rebuilding = true
+  win.shownLabels = {}
   local p = ns.Profile()
   local q = searchText or ""
   local pin = pinnedSet()
@@ -385,6 +439,9 @@ local function rebuild()
     if not r then
       r = CreateFrame("Frame", nil, child)
       r:SetSize(420, 44)
+      r:EnableMouse(true)
+      r:EnableMouseWheel(true)
+      r:SetScript("OnMouseWheel", scrollRows)
       r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
       r.label:SetPoint("TOPLEFT", 8, -4)
       r.desc = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -402,7 +459,21 @@ local function rebuild()
       rows[used] = r
     end
     r:Show()
+    r:EnableMouse(true)
+    r:EnableMouseWheel(true)
+    r:SetScript("OnMouseWheel", scrollRows)
     r:SetScript("OnMouseUp", nil)
+    r:SetScript("OnEnter", function(self)
+      local text = self.desc and self.desc.GetText and self.desc:GetText()
+      if not GameTooltip or not text or text == "" then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(self.label and self.label:GetText() or "")
+      GameTooltip:AddLine(text, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function()
+      if GameTooltip then GameTooltip:Hide() end
+    end)
     r.pill:Show()
     r.pin:Show()
     return r
@@ -414,6 +485,8 @@ local function rebuild()
     if not r then
       r = CreateFrame("Frame", nil, child)
       r:SetSize(420, 22)
+      r:EnableMouseWheel(true)
+      r:SetScript("OnMouseWheel", scrollRows)
       r.label = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
       r.label:SetPoint("LEFT", 4, 0)
       r.desc = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -425,6 +498,8 @@ local function rebuild()
       rows[used] = r
     end
     r:Show()
+    r:EnableMouseWheel(true)
+    r:SetScript("OnMouseWheel", scrollRows)
     r.pill:Hide()
     r.pin:Hide()
     r.desc:SetText("")
@@ -443,6 +518,9 @@ local function rebuild()
     r.label:SetText(feat.label)
     r.desc:SetText(feat.desc)
     r.label:SetTextColor(1, 1, 1)
+    if win.shownLabels then
+      win.shownLabels[feat.label] = feat.label .. ": " .. ((p[feat.key] and true or false) and "on" or "off")
+    end
     local blocked = feat.key == "procTracker" and ns.ProcTrackerAvailable and not ns.ProcTrackerAvailable()
     if blocked then
       r.label:SetTextColor(0.55, 0.55, 0.55)
@@ -457,6 +535,12 @@ local function rebuild()
       end)
     end
     r.pin.text:SetText(pin[feat.key] and "*" or "+")
+    r.pill:EnableMouseWheel(true)
+    r.pin:EnableMouseWheel(true)
+    r.pill:SetScript("OnMouseWheel", scrollRows)
+    r.pin:SetScript("OnMouseWheel", scrollRows)
+    tip(r.pill, feat.label, (p[feat.key] and "On. " or "Off. ") .. "Click to turn this switch on or off.")
+    tip(r.pin, feat.label, pin[feat.key] and "Pinned. Click to unpin this option." or "Click to pin this option.")
     r.pin:SetScript("OnClick", function()
       local list = ns.Profile().pinned or {}
       local found
@@ -476,6 +560,19 @@ local function rebuild()
     local paintExtras
     local function paintDisplay()
     header("Layout")
+    do
+      local r = row()
+      r.pill:Hide()
+      r.pin:Hide()
+      local height = ns.frame and ns.frame.GetHeight and ns.frame:GetHeight() or 0
+      r.label:SetText("Height: " .. tostring(math.floor((height or 0) + 0.5)))
+      r.desc:SetText("Feed height follows Rows and the resize grip.")
+      r:EnableMouse(true)
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", 0, y)
+      y = y - 44
+      if win.shownLabels then win.shownLabels.Height = r.label:GetText() end
+    end
     for _, s in ipairs(SLIDERS) do
       if q == "" or s.label:lower():find(q:lower(), 1, true) then
         local r = row()
@@ -483,19 +580,25 @@ local function rebuild()
         r.pin:Hide()
         local value = p[s.key]
         if s.key == "width" and ns.FeedWidth then value = ns.FeedWidth() end
+        if s.key == "scale" then value = liveFeedScale() end
+        if s.key == "alpha" then value = liveFeedAlpha() end
         r.label:SetText(s.label .. ": " .. tostring(value))
+        if win.shownLabels then win.shownLabels[s.label] = r.label:GetText() end
         r.desc:SetText("Click to raise, right-click to lower.")
         r:EnableMouse(true)
         if s.key == "width" then win.widthRow = r end
         r:SetScript("OnMouseUp", function(_, button)
           local cur = tonumber(ns.Profile()[s.key]) or s.min
           if s.key == "width" and ns.FeedWidth then cur = ns.FeedWidth() end
+          if s.key == "scale" then cur = liveFeedScale() end
+          if s.key == "alpha" then cur = liveFeedAlpha() end
           if button == "RightButton" then cur = cur - s.step else cur = cur + s.step end
           cur = Logic.Clamp(cur, s.min, s.max)
           if s.step >= 1 then cur = math.floor(cur + 0.5) end
           if s.key == "width" and ns.ChooseFeedWidth then
             ns.ChooseFeedWidth(cur)
           else
+            if s.key == "scale" or s.key == "alpha" then syncFeedLook(s.key, cur) end
             setKey(s.key, cur)
           end
           rebuild()
@@ -512,6 +615,17 @@ local function rebuild()
     if q == "" or ("abbreviate numbers outline shorten blacklist layout scroll"):find(q:lower(), 1, true) then
       paintExtras()
     end
+    end
+    local function paintColumnWidths(cycleRow, profile)
+      local widths = Logic.NormalizeWidths(profile.columnWidths, profile.columnOrder or { "incoming", "outgoing", "events" })
+      cycleRow("Incoming column", "Drag the column divider to change this width.",
+        string.format("%.0f%%", (widths.incoming or 0) * 100), function() end)
+      cycleRow("Outgoing column", "Drag the column divider to change this width.",
+        string.format("%.0f%%", (widths.outgoing or 0) * 100), function() end)
+      if (profile.feedLayout or "list") == "three" then
+        cycleRow("Events column", "Drag the column divider to change this width.",
+          string.format("%.0f%%", (widths.events or 0) * 100), function() end)
+      end
     end
     local function paintSoundRows(cycleRow, profile)
       local soundRows = {
@@ -604,6 +718,7 @@ local function rebuild()
         r.pill:Hide()
         r.pin:Hide()
         r.label:SetText(label .. ": " .. shown)
+        if win.shownLabels then win.shownLabels[label] = r.label:GetText() end
         r.desc:SetText(desc)
         r:EnableMouse(true)
         r:SetScript("OnMouseUp", function()
@@ -671,6 +786,7 @@ local function rebuild()
         ns.Fire("ED_PROFILE")
       end)
       paintSoundRows(cycleRow, p)
+      paintColumnWidths(cycleRow, p)
       cycleRow("Feed layout", "Click to cycle one list, two columns, or three columns.", p.feedLayout or "list", function()
         local nextLayout = cycle({ "list", "columns", "three" }, ns.Profile().feedLayout or "list")
         if ns.SetFeedLayout then ns.SetFeedLayout(nextLayout) else setKey("feedLayout", nextLayout) end
@@ -692,15 +808,15 @@ local function rebuild()
       cycleRow("Bar texture", "Click to cycle flat or shaded bars.", p.barTexture or "flat", function()
         setKey("barTexture", cycle({ "flat", "shaded" }, ns.Profile().barTexture or "flat"))
       end)
-      local feedStyle = p.frameStyle and p.frameStyle.feed or {}
-      cycleRow("Feed theme", "Click to cycle the feed theme.", feedStyle.theme or p.theme or "graphite", function()
+      local look = p.frameStyle and p.frameStyle.feed or {}
+      cycleRow("Feed theme", "Click to cycle the feed theme.", look.theme or p.theme or "graphite", function()
         ns.Profile().frameStyle = ns.Profile().frameStyle or {}
         ns.Profile().frameStyle.feed = ns.Profile().frameStyle.feed or {}
         local cur = ns.Profile().frameStyle.feed.theme or ns.Profile().theme or "graphite"
         ns.Profile().frameStyle.feed.theme = cycle(Logic.THEME_ORDER, cur)
         ns.Fire("ED_PROFILE")
       end)
-      cycleRow("Feed alpha", "Click to raise the feed background alpha.", tostring(feedStyle.alpha or p.alpha or 0.5), function()
+      cycleRow("Feed alpha", "Click to raise the feed background alpha.", tostring(look.alpha or p.alpha or 0.5), function()
         ns.Profile().frameStyle = ns.Profile().frameStyle or {}
         ns.Profile().frameStyle.feed = ns.Profile().frameStyle.feed or {}
         local cur = tonumber(ns.Profile().frameStyle.feed.alpha) or ns.Profile().alpha or 0.5
@@ -709,7 +825,7 @@ local function rebuild()
         ns.Profile().frameStyle.feed.alpha = cur
         ns.Fire("ED_PROFILE")
       end)
-      cycleRow("Feed scale", "Click to raise the feed scale.", tostring(feedStyle.scale or p.scale or 1), function()
+      cycleRow("Feed scale", "Click to raise the feed scale.", tostring(look.scale or p.scale or 1), function()
         ns.Profile().frameStyle = ns.Profile().frameStyle or {}
         ns.Profile().frameStyle.feed = ns.Profile().frameStyle.feed or {}
         local cur = tonumber(ns.Profile().frameStyle.feed.scale) or ns.Profile().scale or 1
@@ -769,6 +885,16 @@ local function rebuild()
   for i = used + 1, #rows do rows[i]:Hide() end
   child:SetHeight(math.max(100, -y + 8))
   applyTheme()
+  rebuilding = false
+end
+
+function ns.OptionsLabel(name)
+  local opt = win
+  return opt and opt.shownLabels and opt.shownLabels[name] or nil
+end
+
+function ns.RefreshOptions()
+  if win and win:IsShown() then rebuild() end
 end
 
 local function ensure()
@@ -795,6 +921,7 @@ local function ensure()
   local close = CreateFrame("Button", nil, win, "UIPanelCloseButton")
   close:SetSize(22, 22)
   close:SetPoint("TOPRIGHT", -4, -4)
+  tip(close, "Close", "Close the options window.")
 
   local themeNames = Logic.THEME_ORDER
   local labels = {
@@ -811,9 +938,21 @@ local function ensure()
     b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     b.text:SetPoint("CENTER")
     b.text:SetText(labels[name])
+    b.themeId = name
     b:SetScript("OnClick", function()
+      syncFeedLook("theme", name)
       setKey("theme", name)
       rebuild()
+    end)
+    b:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText(labels[name])
+      GameTooltip:AddLine("Use this theme for the feed and the options window.", 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function()
+      if GameTooltip then GameTooltip:Hide() end
     end)
     win.themeButtons[i] = b
   end
@@ -833,6 +972,7 @@ local function ensure()
     searchText = self:GetText() or ""
     rebuild()
   end)
+  tip(search, "Search", "Filter options by name or description.")
   win.search = search
 
   local allOn = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
@@ -844,6 +984,7 @@ local function ensure()
     ns.Fire("ED_PROFILE")
     rebuild()
   end)
+  tip(allOn, "All on", "Turn every feature switch on.")
   local allOff = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
   allOff:SetSize(58, 18)
   allOff:SetPoint("RIGHT", allOn, "LEFT", -4, 0)
@@ -855,6 +996,7 @@ local function ensure()
     ns.Fire("ED_PROFILE")
     rebuild()
   end)
+  tip(allOff, "All off", "Turn every feature switch off, except Lock frame.")
 
   local cats = { "All", "Combat", "Notices", "Death", "Fights", "Display", "Credits" }
   for i, name in ipairs(cats) do
@@ -866,11 +1008,13 @@ local function ensure()
       category = name
       rebuild()
     end)
+    tip(b, name, "Show the " .. name .. " options.")
   end
 
   local scroll = CreateFrame("ScrollFrame", "EavesDropForeverOptionsScroll", win, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", 100, -96)
   scroll:SetPoint("BOTTOMRIGHT", -28, 36)
+  win.scroll = scroll
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(420, 400)
   scroll:SetScrollChild(child)
@@ -884,6 +1028,7 @@ local function ensure()
     ns.ResetProfile()
     rebuild()
   end)
+  tip(reset, "Reset", "Restore this profile to the default settings.")
 
   local mode = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
   mode:SetSize(150, 20)
@@ -893,6 +1038,7 @@ local function ensure()
     ns.SetProfileMode(nextMode)
     rebuild()
   end)
+  tip(mode, "Profile", "Switch between the shared profile and a profile for this character.")
   win.mode = mode
 
   local hint = win:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
@@ -916,6 +1062,7 @@ local function ensure()
     ns.Profile().blacklistText = self:GetText() or ""
     ns.Fire("ED_PROFILE")
   end)
+  tip(black, "Blacklist", "Hide matching spell names or ids from the feed.")
   win.black = black
 
   if UISpecialFrames then UISpecialFrames[#UISpecialFrames + 1] = "EavesDropForeverOptions" end
@@ -969,4 +1116,7 @@ local function registerBlizzard()
 end
 
 ns.Listen("ED_LOGIN", registerBlizzard)
+ns.Listen("ED_PROFILE", function()
+  ns.RefreshOptions()
+end)
 ns.FEATURES = FEATURES

@@ -64,20 +64,6 @@ local function ensure()
     if ns.db then ns.db.trackerPos = { point, rel, x, y } end
   end)
   win:SetResizable(true)
-  local grip = CreateFrame("Button", nil, win)
-  grip:SetSize(12, 12)
-  grip:SetPoint("BOTTOMRIGHT", 0, 0)
-  grip:SetScript("OnMouseDown", function()
-    if ns.On("procTrackerLocked") then return end
-    if InCombatLockdown and InCombatLockdown() then return end
-    win:StartSizing("BOTTOMRIGHT")
-  end)
-  grip:SetScript("OnMouseUp", function()
-    win:StopMovingOrSizing()
-    if ns.db then ns.db.trackerSize = { win:GetWidth(), win:GetHeight() } end
-  end)
-  win.grip = grip
-  win._edGrip = grip
   win:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
   win.icons = {}
   for i = 1, 6 do
@@ -96,6 +82,7 @@ local function ensure()
       locked = function() return ns.On("procTrackerLocked") or ns.Profile().locked end,
     })
   end
+  win.grip = win._edGrip
   return win
 end
 

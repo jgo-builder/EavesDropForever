@@ -195,6 +195,10 @@ function ns.OpenFarm()
     ns.Print("farm stats are off.")
     return
   end
+  if not ns.On("farmWindow") then
+    ns.Print("farm stats window is off.")
+    return
+  end
   local f = ensure()
   f:Show()
   ns.FarmPaint()
@@ -202,6 +206,7 @@ end
 
 function ns.SyncFarm()
   setWatch(ns.On("farmStats"))
+  if win and (not ns.On("farmStats") or not ns.On("farmWindow")) then win:Hide() end
 end
 
 function ns.FarmWatching()
